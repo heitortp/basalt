@@ -16,6 +16,7 @@
 #include "image_refusal.hpp"
 #include "session.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 namespace basalt::models::qwen4exp::serve {
@@ -261,6 +262,31 @@ Result Engine::slot_embeddings(int b, const float* rows, int n_rows, int64_t pos
 
 // ---- the encoder
 
+// In tensor mode every expert half stays resident, so a picture is read in the second card's free VRAM. The limit is set
+// once: a picture's size, and so its rows, must not change between the turns of a conversation.
+void Engine::vis_size_tensor() {
+    if (!tp.active || !o.vision_in_engine) return;
+    constexpr size_t kSpare = (size_t) 128 << 20;   // what requests allocate on the card after the start
+    const basalt::core::OnDevice on_vis(tp.dev);
+    size_t free_b = 0, total_b = 0;
+    if (basalt::core::gpu_mem_info(&free_b, &total_b) != cudaSuccess) {
+        (void) cudaGetLastError();
+        return;
+    }
+    const basalt::vision::Geometry geo = vision_geometry();
+    const size_t room = free_b > kSpare ? free_b - kSpare : 0;
+    if (vis_enc.arena_bytes(geo.max_tokens) <= room) return;
+    int lo = std::max(1, geo.min_tokens), hi = geo.max_tokens;
+    while (lo < hi) {
+        const int mid = lo + (hi - lo + 1) / 2;
+        if (vis_enc.arena_bytes(mid) <= room) lo = mid;
+        else hi = mid - 1;
+    }
+    vis_max_tokens = lo;
+    basalt::log::info("basalt serve", "tensor: a picture is scaled to at most %d of the model's %d tokens, what CUDA%d has room to read",
+                      lo, geo.max_tokens, tp.dev);
+}
+
 // The encoder works in the last slots of the expert cache, as a prompt read's buffers do: the experts there are marked
 // missing meanwhile, and vis_detach gives each its expert back from RAM or the mapped experts file.
 bool Engine::vis_attach(int64_t tokens, std::string& e) {
@@ -441,7 +467,8 @@ Result Session::encode_image(const uint8_t* data, size_t bytes, std::vector<floa
     basalt::vision::Image img;
     std::string err;
     if (!basalt::vision::decode_image(data, bytes, img, err)) return {Status::Error, err};
-    const basalt::vision::Geometry geo = vision_geometry();
+    basalt::vision::Geometry geo = vision_geometry();
+    if (e_.vis_max_tokens > 0) geo.max_tokens = std::min(geo.max_tokens, e_.vis_max_tokens);
     const basalt::vision::Size sz = basalt::vision::fit_size(img.w, img.h, geo);
     std::vector<float> planar, patches;
     basalt::vision::normalize_planar(basalt::vision::to_canvas(img, sz), planar);

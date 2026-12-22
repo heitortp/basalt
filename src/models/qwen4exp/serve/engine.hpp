@@ -388,11 +388,13 @@ private:
     void vis_table_shift(int32_t off);
     int32_t vis_sel_off_ = 0;          ///< the rows vis_select has moved the table by (0: the identity rows)
     std::vector<VisImg> vis_head_imgs(int b, int64_t pos) const;
+    void vis_size_tensor();   ///< tensor mode: vis_max_tokens from the second card's free VRAM, once the slots stand
     bool vis_attach(int64_t tokens, std::string& e);
     void vis_detach();
     bool vis_encode(const std::vector<float>& patches, basalt::vision::Size sz, std::vector<float>& rows, std::string& e);
     basalt::model::Result slot_embeddings(int b, const float* rows, int n_rows, int64_t pos, basalt::model::ImageGrid grid);
     int64_t vis_attached_tokens = 0;
+    int vis_max_tokens = 0;   ///< tensor mode: the largest picture the second card holds, in merged tokens (0: no limit of its own)
     void* vis_tp_buf = nullptr;   // TP=2 dynamic vision: on-demand cudaMalloc arena on CUDA0, freed on vis_detach()
     std::vector<basalt::model::ModelSession::ImageKvHold> vis_kv_holds;
     std::vector<std::pair<int32_t, int32_t>> vram_evicted{};   // (residency index, slot) the shrinks took
