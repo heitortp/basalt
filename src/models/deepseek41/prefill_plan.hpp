@@ -80,10 +80,9 @@ inline int file_pieces(uint64_t slot, uint64_t align) {
     return (int) ((need + slot - 1) / slot);
 }
 
-// Single-card all-STQ packs read file-backed experts in aligned banks without a peer or layer split.
-inline bool stq_file_reader_allowed(int cards, bool peer, bool all_stq) {
-    return cards == 1 && !peer && all_stq;
-}
+// All-STQ packs read file-backed experts in aligned banks when the tier has no peer card. The cards of a layer split
+// share the banks: each one's copies out of them end with its last layer of a chunk, before the other card's reads start.
+inline bool stq_file_reader_allowed(bool peer, bool all_stq) { return !peer && all_stq; }
 
 // Two launches share these slots. A short layer leaves less time to copy before its first product.
 struct EarlyExperts {

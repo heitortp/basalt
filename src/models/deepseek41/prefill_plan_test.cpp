@@ -119,12 +119,10 @@ int main() {
         }
         CHECK(file_pieces(0, page) == kRingPieces);
         CHECK(file_pieces(UINT64_MAX, page) == kRingPieces);
-        // Single-card all-STQ packs use the banked file reader; peer, split, and non-STQ packs stay off it.
-        CHECK(stq_file_reader_allowed(1, false, true));
-        CHECK(!stq_file_reader_allowed(1, true, true));
-        CHECK(!stq_file_reader_allowed(2, false, true));
-        CHECK(!stq_file_reader_allowed(1, false, false));
-        CHECK(!stq_file_reader_allowed(0, false, true));
+        // All-STQ packs use the banked file reader on one card and on a layer split; peer and non-STQ packs stay off it.
+        CHECK(stq_file_reader_allowed(false, true));
+        CHECK(!stq_file_reader_allowed(true, true));
+        CHECK(!stq_file_reader_allowed(false, false));
         const uint64_t stq_slot = 11ull * (1ull << 20);
         const int stq_pieces = file_pieces(stq_slot, page);
         CHECK(stq_pieces < kRingPieces);
